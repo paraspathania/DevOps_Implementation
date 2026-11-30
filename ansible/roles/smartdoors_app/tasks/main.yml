@@ -1,0 +1,152 @@
+---
+- name: Install prerequisite packages (git, gnupg, curl)
+  ansible.builtin.apt:
+    name:
+      - git
+      - gnupg
+      - curl
+      - ca-certificates
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# ── Node.js 20 LTS & PM2 ─────────────────────────────────────────────────────
+- name: Check if Node.js is installed
+  ansible.builtin.command: node -v
+  register: node_version_check
+  failed_when: false
+  changed_when: false
+
+- name: Add NodeSource 20.x apt repository
+  ansible.builtin.shell: curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+  when: node_version_check.rc != 0
+
+- name: Install Node.js
+  ansible.builtin.apt:
+    name: nodejs
+    state: present
+    update_cache: true
+
+- name: Install PM2 globally
+  ansible.builtin.command: npm install -g pm2
+  args:
+    creates: /usr/bin/pm2
+
+# ── Optional Local MongoDB 7.0 (when smartdoors_use_local_mongo is true) ─────
+- name: Add MongoDB 7.0 GPG key
+  ansible.builtin.shell: >
+    curl -fsSL https://www.mongodb.org/static/pgp/server-7.0.asc |
+    gpg --dearmor -o /usr/share/keyrings/mongodb-server-7.0.gpg
+  args:
+    creates: /usr/share/keyrings/mongodb-server-7.0.gpg
+  when: smartdoors_use_local_mongo | bool
+
+- name: Add MongoDB 7.0 apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-7.0.gpg ] https://repo.mongodb.org/apt/ubuntu jammy/mongodb-org/7.0 multiverse"
+    filename: mongodb-org-7.0
+    state: present
+  when: smartdoors_use_local_mongo | bool
+
+- name: Install and start MongoDB
+  ansible.builtin.apt:
+    name: mongodb-org
+    state: present
+    update_cache: true
+  when: smartdoors_use_local_mongo | bool
+
+- name: Ensure mongod service is running and enabled
+  ansible.builtin.service:
+    name: mongod
+    state: started
+    enabled: true
+  when: smartdoors_use_local_mongo | bool
+
+# ── Clone & Configure Smartdoors MERN Repository ─────────────────────────────
+- name: Clone smartdoors_indfes repository
+  ansible.builtin.git:
+    repo: "{{ smartdoors_repo_url }}"
+    dest: "{{ smartdoors_app_dir }}"
+    version: "{{ smartdoors_repo_branch }}"
+    force: true
+
+- name: Create server .env file
+  ansible.builtin.template:
+    src: server.env.j2
+    dest: "{{ smartdoors_app_dir }}/server/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart smartdoors-api via PM2
+
+- name: Install backend npm dependencies
+  ansible.builtin.command: npm install --omit=dev
+  args:
+    chdir: "{{ smartdoors_app_dir }}/server"
+  changed_when: false
+
+- name: Seed MongoDB database once (if seed.js exists)
+  ansible.builtin.shell: |
+    if [ -f seed.js ]; then node seed.js; fi
+    touch "{{ smartdoors_app_dir }}/.seeded"
+  args:
+    chdir: "{{ smartdoors_app_dir }}/server"
+    creates: "{{ smartdoors_app_dir }}/.seeded"
+
+- name: Start or restart backend with PM2
+  ansible.builtin.shell: |
+    if pm2 describe smartdoors-api >/dev/null 2>&1; then
+      pm2 restart smartdoors-api
+    else
+      pm2 start server.js --name smartdoors-api
+    fi
+    pm2 save
+  args:
+    chdir: "{{ smartdoors_app_dir }}/server"
+  changed_when: false
+
+- name: Configure PM2 startup on boot
+  ansible.builtin.command: pm2 startup systemd -u root --hp /root
+  changed_when: false
+
+# ── Build React/Vite Frontend ────────────────────────────────────────────────
+- name: Configure frontend .env with /api base URL
+  ansible.builtin.copy:
+    content: "VITE_API_URL=/api\n"
+    dest: "{{ smartdoors_app_dir }}/client/.env"
+    mode: "0644"
+
+- name: Install frontend npm dependencies
+  ansible.builtin.command: npm install --legacy-peer-deps
+  args:
+    chdir: "{{ smartdoors_app_dir }}/client"
+  changed_when: false
+
+- name: Build frontend production bundle
+  ansible.builtin.command: npm run build
+  args:
+    chdir: "{{ smartdoors_app_dir }}/client"
+  changed_when: false
+
+# ── Nginx Reverse Proxy & Static Hosting ─────────────────────────────────────
+- name: Deploy Nginx site config for Smartdoors
+  ansible.builtin.template:
+    src: nginx_smartdoors.conf.j2
+    dest: /etc/nginx/sites-available/smartdoors
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Enable Smartdoors Nginx site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/smartdoors
+    dest: /etc/nginx/sites-enabled/smartdoors
+    state: link
+  notify: Reload nginx
+
+- name: Disable default Nginx site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload nginx

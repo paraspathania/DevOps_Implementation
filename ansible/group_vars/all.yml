@@ -1,0 +1,31 @@
+---
+# Nagios Web UI credentials (override via .env, Ansible Vault, or -e in production)
+nagios_admin_user: "{{ lookup('env', 'NAGIOS_ADMIN_USER') | default('nagiosadmin', true) }}"
+nagios_admin_password: "{{ lookup('env', 'NAGIOS_ADMIN_PASSWORD') | default('ChangeMe123!', true) }}"
+
+# NRPE configuration
+nrpe_port: 5666
+nagios_server_private_ip: "{{ hostvars[groups['nagios'][0]]['private_ip'] | default(hostvars[groups['nagios'][0]]['ansible_host']) }}"
+
+# Custom Bash plugin (check_app_health) thresholds in milliseconds
+# /api-health proxies through Nginx to the Smartdoors Express API
+app_health_url: "http://127.0.0.1/api-health"
+app_health_warn_ms: 500
+app_health_crit_ms: 1500
+
+# Indfes Smartdoors MERN Application Settings
+smartdoors_repo_url: "https://github.com/paraspathania/smartdoors_indfes.git"
+smartdoors_repo_branch: "master"
+smartdoors_app_dir: "/opt/smartdoors"
+smartdoors_api_port: "{{ lookup('env', 'SMARTDOORS_API_PORT') | default('5000', true) | int }}"
+smartdoors_use_local_mongo: true
+smartdoors_mongo_uri: "{{ lookup('env', 'SMARTDOORS_MONGO_URI') | default('mongodb://127.0.0.1:27017/smartdoors', true) }}"
+smartdoors_jwt_secret: "{{ lookup('env', 'SMARTDOORS_JWT_SECRET') | default('replace-with-a-strong-jwt-secret', true) }}"
+
+# Standard NRPE check thresholds
+nrpe_load_warn: "5.0,4.0,3.0"
+nrpe_load_crit: "10.0,8.0,6.0"
+nrpe_disk_warn: "20%"
+nrpe_disk_crit: "10%"
+nrpe_users_warn: 5
+nrpe_users_crit: 10

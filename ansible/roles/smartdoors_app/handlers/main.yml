@@ -1,0 +1,9 @@
+---
+- name: Reload nginx
+  ansible.builtin.service:
+    name: nginx
+    state: reloaded
+
+- name: Restart smartdoors-api via PM2
+  ansible.builtin.command: pm2 restart smartdoors-api
+  changed_when: true

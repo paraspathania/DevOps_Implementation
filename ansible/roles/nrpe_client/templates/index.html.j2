@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Monitored Web App - {{ inventory_hostname }}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 3rem auto; max-width: 640px; padding: 1.5rem; background: #0f172a; color: #e2e8f0; border-radius: 12px; }
+    h1 { color: #38bdf8; }
+    .card { background: #1e293b; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #334155; }
+    code { color: #a5f3fc; }
+  </style>
+</head>
+<body>
+  <h1>Automated Monitoring Stack</h1>
+  <div class="card">
+    <p><strong>Host:</strong> <code>{{ inventory_hostname }}</code></p>
+    <p><strong>Private IP:</strong> <code>{{ ansible_default_ipv4.address | default(private_ip | default('N/A')) }}</code></p>
+    <p><strong>Status:</strong> Healthy (Nginx + NRPE active)</p>
+  </div>
+</body>
+</html>

@@ -1,0 +1,11 @@
+# Managed by Ansible (nrpe_client role)
+# Allow NRPE connections only from localhost and the Nagios server
+allowed_hosts=127.0.0.1,::1,{{ nagios_server_private_ip }}
+dont_blame_nrpe=0
+
+# NRPE check commands
+command[check_load]=/usr/lib/nagios/plugins/check_load -r -w {{ nrpe_load_warn }} -c {{ nrpe_load_crit }}
+command[check_root_disk]=/usr/lib/nagios/plugins/check_disk -w {{ nrpe_disk_warn }} -c {{ nrpe_disk_crit }} -p /
+command[check_users]=/usr/lib/nagios/plugins/check_users -w {{ nrpe_users_warn }} -c {{ nrpe_users_crit }}
+command[check_http_local]=/usr/lib/nagios/plugins/check_http -H 127.0.0.1
+command[check_app_health]=/usr/lib/nagios/plugins/check_app_health -u {{ app_health_url }} -w {{ app_health_warn_ms }} -c {{ app_health_crit_ms }}

@@ -1,0 +1,57 @@
+---
+- name: Update apt cache and install Nginx, NRPE server, and Nagios plugins
+  ansible.builtin.apt:
+    name:
+      - nginx
+      - nagios-nrpe-server
+      - nagios-plugins
+      - nagios-plugins-basic
+      - curl
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Deploy sample Nginx landing page
+  ansible.builtin.template:
+    src: index.html.j2
+    dest: /var/www/html/index.html
+    owner: www-data
+    group: www-data
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Deploy custom check_app_health Bash plugin
+  ansible.builtin.copy:
+    src: check_app_health
+    dest: /usr/lib/nagios/plugins/check_app_health
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Configure NRPE local settings and allowed_hosts
+  ansible.builtin.template:
+    src: nrpe_local.cfg.j2
+    dest: /etc/nagios/nrpe_local.cfg
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart nagios-nrpe-server
+
+- name: Ensure main nrpe.cfg does not restrict allowed_hosts before nrpe_local.cfg
+  ansible.builtin.lineinfile:
+    path: /etc/nagios/nrpe.cfg
+    regexp: '^allowed_hosts='
+    line: '# allowed_hosts managed in /etc/nagios/nrpe_local.cfg'
+  notify: Restart nagios-nrpe-server
+
+- name: Ensure Nginx is running and enabled
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true
+
+- name: Ensure nagios-nrpe-server is running and enabled
+  ansible.builtin.service:
+    name: nagios-nrpe-server
+    state: started
+    enabled: true

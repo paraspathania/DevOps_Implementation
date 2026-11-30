@@ -1,0 +1,69 @@
+# Managed by Ansible (nagios_server role)
+# Dynamically generated from the [monitored] Ansible inventory group.
+
+define command {
+    command_name    check_nrpe_custom
+    command_line    /usr/lib/nagios/plugins/check_nrpe -H $HOSTADDRESS$ -c $ARG1$
+}
+
+define hostgroup {
+    hostgroup_name  monitored-webservers
+    alias           Monitored Web Servers
+}
+
+{% for host in groups['monitored'] %}
+define host {
+    use                     linux-server
+    host_name               {{ host }}
+    alias                   {{ host }} ({{ hostvars[host]['ansible_host'] }})
+    address                 {{ hostvars[host]['private_ip'] | default(hostvars[host]['ansible_host']) }}
+    hostgroups              monitored-webservers
+    max_check_attempts      3
+    check_period            24x7
+    notification_interval   30
+    notification_period     24x7
+}
+
+define service {
+    use                     generic-service
+    host_name               {{ host }}
+    service_description     PING
+    check_command           check_ping!100.0,20%!500.0,60%
+}
+
+define service {
+    use                     generic-service
+    host_name               {{ host }}
+    service_description     HTTP
+    check_command           check_http
+}
+
+define service {
+    use                     generic-service
+    host_name               {{ host }}
+    service_description     CPU Load
+    check_command           check_nrpe_custom!check_load
+}
+
+define service {
+    use                     generic-service
+    host_name               {{ host }}
+    service_description     Disk Usage
+    check_command           check_nrpe_custom!check_root_disk
+}
+
+define service {
+    use                     generic-service
+    host_name               {{ host }}
+    service_description     Logged-in Users
+    check_command           check_nrpe_custom!check_users
+}
+
+define service {
+    use                     generic-service
+    host_name               {{ host }}
+    service_description     App Health
+    check_command           check_nrpe_custom!check_app_health
+}
+
+{% endfor %}

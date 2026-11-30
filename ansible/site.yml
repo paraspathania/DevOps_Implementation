@@ -1,0 +1,26 @@
+---
+- name: Wait for SSH on all AWS instances
+  hosts: all
+  gather_facts: false
+  tags: [always]
+  tasks:
+    - name: Wait for SSH port 22 to become reachable
+      ansible.builtin.wait_for_connection:
+        delay: 5
+        timeout: 180
+
+- name: Configure Monitored Web Hosts (NRPE + Nginx + Smartdoors MERN App)
+  hosts: monitored
+  become: true
+  roles:
+    - role: nrpe_client
+      tags: [nrpe, client, web, plugins]
+    - role: smartdoors_app
+      tags: [app, smartdoors]
+
+- name: Configure Nagios Core Server (Nagios4 + Apache + Dynamic Configs)
+  hosts: nagios
+  become: true
+  roles:
+    - role: nagios_server
+      tags: [nagios, server, config]

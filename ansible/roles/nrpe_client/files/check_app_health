@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Custom Nagios Plugin: check_app_health
+# Checks HTTP availability (2xx/3xx) and response time (ms) of a web application.
+# Exit codes: 0=OK, 1=WARNING, 2=CRITICAL, 3=UNKNOWN
+
+set -u
+
+URL="http://127.0.0.1/"
+WARN_MS=500
+CRIT_MS=1500
+TIMEOUT=5
+
+usage() {
+  echo "Usage: $0 [-u url] [-w warn_ms] [-c crit_ms] [-t timeout_sec]"
+  exit 3
+}
+
+while getopts "u:w:c:t:h" opt; do
+  case "${opt}" in
+    u) URL="${OPTARG}" ;;
+    w) WARN_MS="${OPTARG}" ;;
+    c) CRIT_MS="${OPTARG}" ;;
+    t) TIMEOUT="${OPTARG}" ;;
+    h) usage ;;
+    *) usage ;;
+  esac
+done
+
+if ! command -v curl >/dev/null 2>&1; then
+  echo "UNKNOWN - curl is not installed"
+  exit 3
+fi
+
+RESULT=$(curl -sS -o /dev/null -m "${TIMEOUT}" -w "%{http_code} %{time_total}" "${URL}" 2>/dev/null)
+CURL_EXIT=$?
+
+if [ "${CURL_EXIT}" -ne 0 ]; then
+  echo "CRITICAL - Failed to connect to ${URL} (curl exit ${CURL_EXIT})|time=0ms;${WARN_MS};${CRIT_MS};0"
+  exit 2
+fi
+
+HTTP_CODE=$(echo "${RESULT}" | awk '{print $1}')
+TIME_SEC=$(echo "${RESULT}" | awk '{print $2}')
+TIME_MS=$(awk -v t="${TIME_SEC}" 'BEGIN { printf "%d", t * 1000 }')
+
+PERFDATA="time=${TIME_MS}ms;${WARN_MS};${CRIT_MS};0"
+
+if [ "${HTTP_CODE}" -lt 200 ] || [ "${HTTP_CODE}" -ge 400 ]; then
+  echo "CRITICAL - ${URL} returned HTTP ${HTTP_CODE} in ${TIME_MS}ms|${PERFDATA}"
+  exit 2
+fi
+
+if [ "${TIME_MS}" -ge "${CRIT_MS}" ]; then
+  echo "CRITICAL - ${URL} HTTP ${HTTP_CODE} slow response: ${TIME_MS}ms (>= ${CRIT_MS}ms)|${PERFDATA}"
+  exit 2
+elif [ "${TIME_MS}" -ge "${WARN_MS}" ]; then
+  echo "WARNING - ${URL} HTTP ${HTTP_CODE} elevated response: ${TIME_MS}ms (>= ${WARN_MS}ms)|${PERFDATA}"
+  exit 1
+else
+  echo "OK - ${URL} HTTP ${HTTP_CODE} responded in ${TIME_MS}ms|${PERFDATA}"
+  exit 0
+fi

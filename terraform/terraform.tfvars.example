@@ -1,0 +1,7 @@
+# Copy this file to terraform.tfvars and customize as needed
+aws_region        = "ap-south-1"
+project_name      = "nagios-ansible-stack"
+instance_type     = "t3.micro"
+monitored_count   = 2
+allowed_ssh_cidr  = "0.0.0.0/0" # Replace with your public IP/32 for tighter security
+allowed_http_cidr = "0.0.0.0/0"
